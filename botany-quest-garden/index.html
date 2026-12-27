@@ -1833,8 +1833,8 @@ function focusPose(f,from){const s=f.sp,Hh=s.h*1.25*Math.max(...f.heads.map(h=>h
   return{x:f.X+ox-Math.sin(yaw)*d,z:f.Z+oz-Math.cos(yaw)*d,h:hc,ph,yaw,zm,px:bloomPx(120,300)}}
 function hideFact(){card.classList.remove('on','full');bub.classList.remove('on','full');document.body.classList.remove('fo');factF=null;liftT=0}
 function focusOn(f){hideFact();const A=getPose(),T=focusPose(f,A),dd=Math.hypot(A.x-T.x,A.z-T.z)+Math.abs(A.h-T.h)*.4;
-  FC={f,A,T,u:0,ph:'in',k0:FK,z0:ZM,zm:T.zm,dur:A.h>4?1.3:clamp(.7+dd*.09,.7,1.25),da:0};vel=[0,0]}
-function arrive(){const f=FC.f;if(f.st==='bud')bloom(f,true);else if(f.st==='open'||f.st==='opening'){f.bo=1;chime()}showFact(f.sp,f)}
+  FC={f,A,T,u:0,ph:'in',k0:FK,z0:ZM,zm:T.zm,dur:A.h>4?.85:clamp(.4+dd*.06,.42,.75),da:0};vel=[0,0]}
+function arrive(){FC.met=true;const f=FC.f;if(f.st==='bud')bloom(f,true);else if(f.st==='open'||f.st==='opening'){f.bo=1;chime()}showFact(f.sp,f)}
 function drawFocus(f){const R=f._rw*f.sc;if(!(R>0)){drawPlant(f,f.bx,f.gy,f.sc,1,0);return}
   let c=FC.pc,cb=FC.pb;if(!c||c.width!==cv.width||c.height!==cv.height){c=FC.pc=document.createElement('canvas');c.width=cv.width;c.height=cv.height;cb=FC.pb=document.createElement('canvas');cb.width=cv.width;cb.height=cv.height;FC.psig=''}
   // once the view has settled the bloom is a still photograph: paint it once, then reuse it until the flower itself changes
@@ -1855,8 +1855,8 @@ function frameFix(dt){if(FC.locked)return;const T=FC.T,f=FC.f,h0=f.hits[0];if(!h
 
   if(FC.ph==='hold'&&Math.abs(ey)<=5&&Math.abs(ex)<=5)FC.locked=true}
 function stepFocus(dt,base){FK=0;stepZoom();if(!FC)return;if(FC.ph==='hold'||(FC.ph==='in'&&FC.u>.5))frameFix(dt);FC.u=Math.min(1,FC.u+dt/FC.dur);
-  // zoom in: glide over, and let the lens zoom trail the move a little so the bloom swells into frame
-  if(FC.ph==='in'){const e=ss(FC.u),ez=ss(clamp((FC.u-.1)/.9,0,1));applyPose(lerpPose(FC.A,FC.T,e));FK=FC.k0+(1-FC.k0)*e;ZM=lz(FC.z0,FC.zm,ez);if(FC.u>=1){FC.ph='hold';arrive()}}
+  // zoom in: set off at full speed on the first frame after the tap and ease to a stop; the card opens during the last few percent of the move
+  if(FC.ph==='in'){const e=1-Math.pow(1-FC.u,3);applyPose(lerpPose(FC.A,FC.T,e));FK=FC.k0+(1-FC.k0)*e;ZM=lz(FC.z0,FC.zm,e);if(FC.u>=.7&&!FC.met)arrive();if(FC.u>=1)FC.ph='hold'}
   else if(FC.ph==='hold'){FC.hT=(FC.hT||0)+dt;fitZoom(dt*clamp(FC.hT/.5,.15,1)*.45);if(FC.hT>.6&&((FC.zok&&FC.cok)||FC.hT>3))FC.locked=true;applyPose(FC.T);FK=1;ZM=FC.zm}
   else{const w=FC.wait||0,v=clamp((FC.u*FC.dur-w)/(FC.dur-w),0,1),e=ss(v),ez=ss(clamp(v/.85,0,1));applyPose(lerpPose(FC.A,base,e));FK=FC.k0*(1-e);ZM=lz(FC.z0,1,ez);if(FC.u>=1){FC=null;ZM=1}}
   stepZoom()}
@@ -2397,7 +2397,7 @@ for(const el of[card,bub]){let sy=null,moved=false;el.addEventListener('pointerd
   const end=()=>{if(sy!==null&&!moved)expandFact();sy=null;el.style.transform=''};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',()=>{sy=null;el.style.transform=''})}
 let tailPts=null;
 function placeBubble(){if(!bub.classList.contains('on')){tailPts=null;return}if(isPhone()||isSide()){tailPts=null;bub.style.left='';bub.style.top='';return}const bw=bub.offsetWidth,bh=bub.offsetHeight,W0=innerWidth,H0=innerHeight,top0=isPhone()?84:110,bot0=H0-(isPhone()?84:92),pad=10;
-  const zf=FC&&factF&&FC.f===factF&&FC.ph==='hold'&&factF.hits.length,rp=FC&&factF&&FC.f===factF&&FC.ph==='hold'?restPoint(factF):null;const h=zf?{x:factF.hits[0].x,y:factF.hits[0].y,R:factF.hits[0].R}:rp?{x:rp[0],y:rp[1],R:factF.hits.length?factF.hits[0].R:24}:factF&&factF.hits.length?factF.hits.reduce((a,b)=>a.y<b.y?a:b):null;let L,T,tail=null;
+  const zf=FC&&factF&&FC.f===factF&&FC.ph!=='out'&&factF.hits.length,rp=FC&&factF&&FC.f===factF&&FC.ph!=='out'?restPoint(factF):null;const h=zf?{x:factF.hits[0].x,y:factF.hits[0].y,R:factF.hits[0].R}:rp?{x:rp[0],y:rp[1],R:factF.hits.length?factF.hits[0].R:24}:factF&&factF.hits.length?factF.hits.reduce((a,b)=>a.y<b.y?a:b):null;let L,T,tail=null;
   const fits=(l,t)=>l>=pad&&l+bw<=W0-pad&&t>=top0+20&&t+bh<=bot0;
   if(h){const r=zf?Math.min(h.R*.72,150):Math.min(h.R,40)*.7,cands=[...(zf?[[h.x-bw/2,h.y-r-bh-12],[h.x-bw*.3,h.y-r-bh-12],[h.x-bw*.7,h.y-r-bh-12]]:[]),[h.x+r+16,h.y-bh-6],[h.x-r-16-bw,h.y-bh-6],[h.x+r+20,h.y-bh/2],[h.x-r-20-bw,h.y-bh/2],[h.x-bw/2,h.y-r-bh-26]];
     for(const[l,t]of cands)if(fits(l,t)){L=l;T=t;break}}
@@ -2493,7 +2493,7 @@ function rotate(da){if(mode===1){const tl=B.h/Math.tan(1.28),lx=B.x+Math.sin(P.y
 function zoomBird(f){const tl0=B.h/Math.tan(1.28),lx=B.x+C.fx*tl0,lz=B.z+C.fz*tl0;B.h=clamp(B.h*f,8,90);const tl=B.h/Math.tan(1.28);B.x=lx-C.fx*tl;B.z=lz-C.fz*tl}
 function setMode(m){if(m===1){const tl=58/Math.tan(1.28);B.h=58;B.x=4-Math.sin(P.yaw)*tl;B.z=-Math.cos(P.yaw)*tl}mode=m;$('bm').setAttribute('aria-pressed',m===1);$('bm').textContent=m?'Walk':'Bird\'s-eye';closeFact()}
 function hit(px,py){let best=null,bd=1e9;for(const f of plants)for(const h of f.hits)if(Math.hypot(px-h.x,py-h.y)<h.R&&f.dep<bd){bd=f.dep;best=f}return best}
-function tap(px,py){if(FC&&FC.ph!=='hold'){if(FC.ph==='in'){const g=hit(px,py);if(!g)closeFact();else if(g!==FC.f)focusOn(g)}return}if(!FC&&mt>.02&&mt<.98)return;
+function tap(px,py){if(FC&&FC.ph!=='hold'){if(FC.ph==='in'){const g=hit(px,py);if(!g)closeFact();else if(g!==FC.f)focusOn(g)}else{const g=hit(px,py);if(g)focusOn(g)}return}if(!FC&&mt>.02&&mt<.98)return;
   if(mode===0&&!FC){const d=hitDuck(px,py);if(d){hint.style.opacity=0;startle(d);return}}
   const f=hit(px,py);hint.style.opacity=0;
   if(!f){if(FC){closeFact();return}if(mode===1){const g=groundAt(px,py);if(g){P.x=g[0];P.z=g[1];P.vx=P.vz=0;unstick();constrain();setMode(0)}return}closeFact();return}
@@ -2538,7 +2538,7 @@ function where(){if(mode===1)return['Bird\'s-eye view','Botany Quest Garden','Dr
   return['The garden','Garden lawn','The paved path runs from the house to the gazebo.']}
 function size(){const dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);FB=Math.min(W*1.1,H*.95);F=FB*ZM;CY=H*.5-LIFT}
 let G3ON=false,prev=performance.now(),lastLbl='';
-function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;time+=dt;if(INTRO.on)runIntro(dt);if(RSPR.length<36)stepRocks();FMS+=(Math.min(80,dt*1000)-FMS)*.03;QT+=dt;if(QT>4&&!(FC&&FC.ph==='hold')){const up=QLV<2&&FMS>(QLV?42:32),dn=QLV>0&&FMS<(QLV>1?28:20);if(up||dn){QLV+=up?1:-1;QT=0}}LODS+=((innerWidth<700?44:36)+[0,14,30][QLV]-LODS)*.05;
+function frame(now){const rdt=Math.min(.25,(now-prev)/1000),dt=Math.min(.05,rdt);prev=now;time+=dt;if(INTRO.on)runIntro(dt);if(RSPR.length<36)stepRocks();FMS+=(Math.min(80,dt*1000)-FMS)*.03;QT+=dt;if(QT>4&&!(FC&&FC.ph==='hold')){const up=QLV<2&&FMS>(QLV?42:32),dn=QLV>0&&FMS<(QLV>1?28:20);if(up||dn){QLV+=up?1:-1;QT=0}}LODS+=((innerWidth<700?44:36)+[0,14,30][QLV]-LODS)*.05;
   wind=Math.sin(time*.21)*.45+Math.sin(time*.53+1)*.25+Math.sin(time*.087+2)*.3+gust;gust*=Math.pow(.3,dt);if(Math.random()<dt*.05)gust+=rnd(.3,.7)*(Math.random()<.5?-1:1);
   if(soundOn&&au){const lv=Math.pow(Math.min(1,Math.abs(wind)/1.4),2),t=AC.currentTime;au.g.gain.setTargetAtTime(.006+.07*lv,t,.9);au.lp.frequency.setTargetAtTime(220+lv*600,t,.9);au.g2.gain.setTargetAtTime(.0012+.01*lv*lv,t,.6)}
   mt=clamp(mt+(mode?1:-1)*dt/1.4,0,1);
@@ -2548,7 +2548,7 @@ function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;time+=dt;if(
   let tr=turn;if(keys.has('arrowleft'))tr=-1;if(keys.has('arrowright'))tr=1;if(FC||INTRO.on)tr=0;P.tr+=(tr*1.4-P.tr)*(1-Math.exp(-dt*8));if(Math.abs(P.tr)>.002&&!FC&&(mt<.02||mt>.98))rotate(P.tr*dt);
   LIFT+=(liftT-LIFT)*Math.min(1,dt*5);CY=H*.5-LIFT;if(FSTYLE==='bubble'&&bub.classList.contains('on')){if(factF&&!factF.hits.length)closeFact();else placeBubble()}
   if(FC&&FC.ph==='hold'&&(turn||['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].some(k=>keys.has(k))))closeFact();
-  setCam();stepFocus(dt,getPose());if(window.HOUSE3D){HOUSE3D.front=mode===0&&mt<.02&&C.x<-21.1;HOUSE3D.inside=HOUSE3D.front&&hm(C.x)<1.3}
+  setCam();stepFocus(rdt,getPose());if(window.HOUSE3D){HOUSE3D.front=mode===0&&mt<.02&&C.x<-21.1;HOUSE3D.inside=HOUSE3D.front&&hm(C.x)<1.3}
   const ms=mt*mt*(3-2*mt),tb=clamp((C.ph-.8)/.4,0,1);
   nf=clamp(1-rectD(BEDS3[6],P.x,P.z)/3.5,0,1)*(1-ms);
   const dof=FC&&FC.locked&&FC.ph==='hold'&&tb<.5;if(FC)FC.da=clamp((FC.da||0)+(dof?dt/.45:-dt/.26),0,1);const da=FC?FC.da:0,bgOnly=dof&&FC.bg&&da>=1;G3ON=!!(window.G3&&G3.ready);if(G3ON){x.clearRect(0,0,W,H);try{G3.sync({C,F,CY,W,H,nf,ms,wind,time,dof,q:QLV,beds:BEDS3})}catch(e){console.warn(e);G3.ready=false;G3ON=false}}for(const f of plants)upd(f,dt);if(bgOnly)FC.f.hits.length=0;else for(const f of plants)f.hits.length=0;
