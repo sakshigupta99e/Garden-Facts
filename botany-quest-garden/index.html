@@ -3,6 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Botany Quest Garden</title>
 <meta name="claude:search" content="Botany Quest Garden: walk out of a Kerala house down a wide paved path past eight hedged levels of plants (healing, carnivorous, wildflower meadow, poisonous, rare blooms, herbal tea rows, a night garden and desert blooms), with a duck pond checkpoint halfway and a gazebo at the end. Tap any plant for its fact card; bird's-eye view, shake for petals.">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/utils/BufferGeometryUtils.js">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -77,10 +81,22 @@ button:focus-visible{outline:3px solid #f3b33d;outline-offset:2px}
 @media(min-width:601px) and (max-height:520px){.bub{left:auto!important;top:10px!important;right:10px;bottom:10px;width:min(340px,44vw);overflow-y:auto;overscroll-behavior:contain;border-radius:22px;background:var(--card);opacity:1;visibility:hidden;transform:translateX(110%);transition:transform .28s cubic-bezier(.4,0,1,1),visibility 0s .28s}
   .bub.on{visibility:visible;transform:none;transition:transform .45s cubic-bezier(.2,.9,.3,1)}
   body.fo .arr{opacity:0;pointer-events:none}}
-#fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:9;transition:opacity 1s cubic-bezier(.4,0,.2,1)}
+/* loading screen: a duck pond that covers the page until the garden is ready. Its movement is CSS only, so it keeps going while the scripts are busy */
+#fade{position:fixed;inset:0;overflow:hidden;background:linear-gradient(#ffd9a0,#fff0cf 46%,#8fd6cf 46%,#2f9aa0);color:#123c44;pointer-events:none;z-index:9;transition:opacity .9s cubic-bezier(.4,0,.2,1)}
+#fade svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;overflow:visible}
+#fade .words{position:absolute;left:12px;right:12px;top:4.5vh;text-align:center}
+#fade b{display:block;font:600 clamp(34px,6vw,58px)/1.05 Fraunces,Georgia,serif;margin:0 0 12px}
+#fade .words span{white-space:nowrap;font:600 clamp(12px,3.6vw,21px)/1.45 Nunito,system-ui,sans-serif;animation:lshow .9s .5s ease backwards}
+#ducks{position:absolute;left:0;top:0;width:0;height:0;transition:transform 1.3s cubic-bezier(.25,.6,.45,1);will-change:transform}
+#ducks svg{width:1px;height:1px;animation:lbob 2.6s ease-in-out infinite alternate}
+#fade .st{animation:lgrow 1.4s cubic-bezier(.2,.7,.3,1) backwards}#fade .pp{animation:lpop .9s cubic-bezier(.3,1.5,.5,1) backwards}
+#fade .pt{transform:rotate(var(--r));animation:lopen 1.8s cubic-bezier(.2,.7,.3,1) backwards}#fade .wv{animation:lwave 4.5s ease-in-out infinite alternate}
+#fade.again .st,#fade.again .pp,#fade.again .pt{animation:none}
+@keyframes lshow{from{opacity:0}}@keyframes lbob{from{transform:translateY(-2.5px)}to{transform:translateY(2.5px)}}@keyframes lpop{from{transform:scale(0)}}@keyframes lopen{from{transform:rotate(0deg)}}@keyframes lwave{from{transform:translateX(-9px)}to{transform:translateX(9px)}}
+@keyframes lgrow{from{stroke-dasharray:1 1;stroke-dashoffset:1;opacity:0}1%{opacity:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
 #near{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translateX(-50%);opacity:0;transition:opacity .4s;font-size:14px;padding:7px 16px;max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #near.on{opacity:1}
-@media(prefers-reduced-motion:reduce){#fade,#near,.card,.hint,.bub,.bub>*,.top>*,.dock button,.arr{transition:none!important}}
+@media(prefers-reduced-motion:reduce){#fade *{animation:none!important;transition:none!important}#fade,#near,.card,.hint,.bub,.bub>*,.top>*,.dock button,.arr{transition:none!important}}
 </style></head><body>
 <canvas id="c" aria-label="Interactive garden"></canvas>
 <div class="top"><small id="sec">The garden</small><h1 id="bn">Garden lawn</h1><p id="bb"></p></div>
@@ -88,7 +104,49 @@ button:focus-visible{outline:3px solid #f3b33d;outline-offset:2px}
 <button class="arr" id="tr" aria-label="Turn right (hold)">⟳</button>
 <div class="hint" id="hint" style="opacity:0">Drag or W A S D to walk · ← → or ⟲ ⟳ to turn · Stop by a plant and press E, or tap it</div>
 <div class="hint" id="near" aria-live="polite"></div>
-<div id="fade"></div>
+<div id="fade" role="progressbar" aria-label="Loading the garden" aria-valuemin="0" aria-valuemax="100"></div>
+<script>
+// loading screen. It also downloads the house, so that starts at once and the ducks' place on the pond is the real progress.
+{const el=document.getElementById('fade'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const cl=(v,a=0,b=1)=>Math.min(b,Math.max(a,v)),out=u=>1-(1-u)**3,pop=u=>u<=0?0:1+2.2*(u-1)**3+1.2*(u-1)**2,mix=(a,b,t)=>a+(b-a)*t;
+const N=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join(''),rand=i=>{const v=Math.sin(i*127.1+11.7)*43758.5453;return v-Math.floor(v)};
+const ring=(n,l,w,c,t=0)=>Array.from({length:n},(_,i)=>`<path d="M0 0C${-w} ${-l*.35} ${-w*.9} ${-l} 0 ${-l}C${w*.9} ${-l} ${w} ${-l*.35} 0 0Z" fill="${c}" transform="rotate(${i*360/n+t})"/>`).join('');
+const HEAD={
+ daisy:ring(14,38,7,'#fff')+'<circle r="12" fill="#f4b41f"/><circle r="7" cx="-2" cy="-2" fill="#ffd257"/>',
+ cosmos:ring(8,44,17,'#c8406a')+ring(8,28,7,'#e26a90')+'<circle r="9" fill="#f8c02c"/>',
+ poppy:ring(4,46,36,'#d23a24',45)+ring(4,38,28,'#ea5a3a')+'<circle r="11" fill="#2a1a1c"/><circle r="4" fill="#8fae5a"/>',
+ blue:ring(12,32,8,'#3f5fc4')+ring(12,20,5,'#7c97ea',15)+'<circle r="6" fill="#2c3b86"/>',
+ tulip:'<path d="M-24 -44C-34 -10 -22 8 0 8C22 8 34 -10 24 -44C16 -36 12 -30 8 -26L0 -50L-8 -26C-12 -30 -16 -36 -24 -44Z" fill="#e2527a"/><path d="M0 -50C-18 -26 -16 2 0 8C16 2 18 -26 0 -50Z" fill="#f27f9d"/>',
+ marigold:ring(16,36,12,'#e0681a')+ring(13,28,10,'#f2862a',9)+ring(10,19,8,'#fba545',4)+ring(7,10,5,'#ffc66b')};
+const lotus=`${[-78,78,-54,54].map(a=>`<path class="pt" style="--r:${a}deg;animation-delay:inherit" d="M0 0C-15 -18 -12 -44 0 -58C12 -44 15 -18 0 0Z" fill="#f4a3bf"/>`).join('')}${[-32,32,-14,14,0].map((a,i)=>`<path class="pt" style="--r:${a}deg;animation-delay:inherit" d="M0 0C-16 -18 -13 -46 0 -60C13 -46 16 -18 0 0Z" fill="${['#ee86aa','#ee86aa','#f7b6cc','#f7b6cc','#fcd3e0'][i]}"/>`).join('')}<ellipse cy="-6" rx="13" ry="8" fill="#ffd257"/>`;
+  const pad=`<path d="M0 0L86 -10A88 27 0 1 1 74 -15Z" fill="#3d9560"/><path d="M0 0L-60 -12M0 0L-70 8M0 0L-10 24M0 0L46 18M0 0L10 -24" stroke="#62b57e" stroke-width="2"/>`;
+const duck=`<ellipse cx="0" cy="16" rx="66" ry="7" fill="#1f7f86" opacity=".45"/><path d="M-62 -14C-70 -26 -62 -30 -50 -22C-20 -34 14 -30 34 -14C50 0 38 16 6 17C-28 18 -56 8 -62 -14Z" fill="#cfc8ba"/><path d="M8 -26C30 -26 48 -8 38 6C30 16 12 14 8 0Z" fill="#7a4528"/><path d="M-46 -14C-22 -28 6 -22 14 -6C0 8 -28 6 -46 -14Z" fill="#a39a88"/><path d="M-22 1C-14 5 -4 4 3 0L-1 -7C-8 -3 -16 -3 -24 -5Z" fill="#3a62c0"/><path d="M-62 -14C-70 -26 -62 -30 -50 -22L-46 -8Z" fill="#2b2b2e"/><path d="M18 -22Q28 -16 40 -20L39 -27H21Z" fill="#fff"/><path d="M20 -25C14 -46 22 -62 38 -62C54 -62 58 -46 50 -36C46 -31 41 -30 40 -25Z" fill="#1f7a4c"/><path d="M52 -50C62 -50 72 -46 74 -42C68 -38 58 -38 51 -40Z" fill="#f0b429"/><circle cx="42" cy="-50" r="3.4" fill="#10201a"/><circle cx="43" cy="-51" r="1.1" fill="#fff"/>`;
+  const chick=`<ellipse cy="9" rx="30" ry="4" fill="#1f7f86" opacity=".45"/><path d="M-28 -8C-16 -16 4 -16 14 -6C20 4 10 10 -4 10C-18 10 -28 4 -28 -8Z" fill="#f7cf4a"/><path d="M-16 -4C-8 -10 2 -8 4 -1C-2 4 -12 3 -16 -4Z" fill="#dba92c"/><circle cx="13" cy="-17" r="12" fill="#f9d95f"/><path d="M23 -19L34 -15L23 -12Z" fill="#ec8a2b"/><circle cx="16" cy="-19" r="2.2" fill="#2a2010"/>`;
+let W,H,ph,ds,p=0,shown=0;
+const place=()=>{const x=shown>1?W*(ph?.86:.8):mix(-90*ds,W*(ph?.72:.66),shown);document.getElementById('ducks').style.transform=`translate(${x}px,${H*.715}px)`;el.setAttribute('aria-valuenow',Math.round(cl(shown)*100))};
+function build(){W=innerWidth;H=innerHeight;ph=W<600;const hy=H*.46,k=cl(Math.min(W/1000,H/760),.62,1.3),nb=ph?9:22;ds=k*(ph?1:1.15);
+  const lot=[[.13,.62,.8],[.32,.8,1.1],[.55,.6,.75],[.72,.84,1.2],[.88,.65,.85],[.03,.86,1]].filter((_,i)=>!ph||i!==2&&i!==5);
+  const lots=f=>lot.map((l,i)=>f(l[1])?`<g transform="translate(${W*l[0]} ${H*l[1]})scale(${l[2]*k})">${pad}<g class="pp" style="animation-delay:${.3+i*.35}s">${lotus}</g></g>`:'').join('');
+  const flower=i=>{const x=W*(i+.5)/nb,y=hy+3,h=H*(.05+.05*rand(i+1)),q=k*.42,l=(rand(i)-.5)*14,d=.2+rand(i+12)*2.6,tx=x+l*1.6*q,ty=y-h;return`<path class="st" pathLength="1" style="animation-delay:${d}s" d="M${x} ${y}Q${x-l*.5*q} ${y-h*.55} ${tx} ${ty}" fill="none" stroke="#2f7a3a" stroke-width="${4.4*q}" stroke-linecap="round"/><g transform="translate(${x} ${y-h*.35})scale(${q})"><path class="pp" style="animation-delay:${d+.5}s" d="M0 0C14 -26 44 -30 62 -18C48 2 20 10 0 0ZM0 -8C-14 -32 -40 -36 -56 -24C-44 -5 -18 1 0 -8Z" fill="#3f9446"/></g><g transform="translate(${tx} ${ty})rotate(${l*.6})scale(${q})"><g class="pp" style="animation-delay:${d+.9}s">${HEAD[['daisy','poppy','blue','marigold','tulip','cosmos'][i%6]]}</g></g>`};
+  const grass=N(Math.ceil(W/11)+1,i=>{const x=i*11,Y=hy+10,h=14+rand(i)*22;return`<path d="M${x-3} ${Y}Q${x} ${Y-h*.6} ${x+rand(i+9)*14-7} ${Y-h}Q${x+4} ${Y-h*.5} ${x+5} ${Y}Z" fill="${i%3?'#4d9a4c':'#6cab58'}"/>`});
+  const reed=(x,y,d)=>N(6,i=>{const X=x+i*13*k*d,h=H*(.2+.12*rand(i+x)),b=X+(rand(i+3)-.5)*30*k;return`<path d="M${X} ${y}Q${X} ${y-h*.6} ${b} ${y-h}" stroke="${i%2?'#3a7f45':'#4d9a52'}" stroke-width="${5*k}" fill="none" stroke-linecap="round"/>${i%2?`<rect x="${b-5*k}" y="${y-h-18*k}" width="${10*k}" height="${40*k}" rx="${5*k}" fill="#7a4a26"/>`:''}`});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M0 ${hy-H*.06}Q${W*.25} ${hy-H*.13} ${W*.5} ${hy-H*.06}T${W} ${hy-H*.08}V${hy+5}H0Z" fill="#a8cf8a"/><path d="M0 ${hy-H*.02}Q${W*.4} ${hy-H*.055} ${W} ${hy-H*.015}V${hy+2}H0Z" fill="#6cab58"/>${N(nb,flower)}${grass}
+  ${N(ph?14:30,i=>`<path class="wv" style="animation-delay:${-i*.7}s" d="M${W*rand(i+3)} ${hy+(H-hy)*(.1+.88*rand(i+40))}q${16*k} ${-5*k} ${32*k} 0t${32*k} 0" stroke="#dff5ee" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".5"/>`)}${lots(y=>y<.7)}</svg>
+  <div id="ducks"><svg aria-hidden="true"><g transform="scale(${ds})">${duck}</g></svg>${N(4,i=>`<svg aria-hidden="true" style="animation-delay:${-.6*(i+1)}s"><g transform="translate(${-(108+i*(ph?46:62))*ds} ${10*ds})scale(${ds*(ph?.72:.9)})">${chick}</g></svg>`)}</div>
+  <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${lots(y=>y>=.7)}${reed(W*.01,H,1)}${reed(W*.99,H,-1)}</svg>
+  <div class="words"><b>Botany Quest Garden</b><span>Mind the ducks. The garden opens on the other side.</span></div>`;place()}
+build();const onSize=()=>{el.classList.add('again');build()};addEventListener('resize',onSize);
+// real progress moves the ducks; between two steps they drift on a little so the pond never looks stuck
+const drift=setInterval(()=>{shown=Math.max(shown,Math.min(p,1),Math.min(shown+.012,p+.1,.97));place()},300);
+const L=window.LOADER={last:performance.now(),step(v){if(v>p){p=v;L.last=performance.now()}},
+  done(){clearInterval(drift);shown=1.01;place()},
+  open(){if(L.gone)return;L.gone=true;L.done();removeEventListener('resize',onSize);el.style.opacity=0;el.removeAttribute('role');setTimeout(()=>{el.style.display='none';el.innerHTML=''},1200)}};
+void el.offsetWidth;L.step(.06);
+L.house=(async()=>{const r=await fetch(document.documentElement.dataset.house||'kerala-house.glb');if(!r.ok)throw new Error('house '+r.status);
+  const total=(!r.headers.get('content-encoding')&&+r.headers.get('content-length'))||3728024;if(!r.body)return r.arrayBuffer();
+  const rd=r.body.getReader(),parts=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);n+=value.length;L.step(.06+.74*Math.min(1,n/total))}
+  const out=new Uint8Array(n);let o=0;for(const c of parts){out.set(c,o);o+=c.length}return out.buffer})();L.house.catch(()=>{})}
+</script>
 <div class="card" id="card" role="dialog" aria-live="polite"><button class="x" id="cx" aria-label="Close">×</button><h2 id="cn"></h2><i id="cs"></i><div class="tags" id="ct"></div><p id="cf"></p><small id="cw"></small></div>
 <div class="bub" id="bub" role="dialog" aria-live="polite" aria-labelledby="bn2"><span class="grip" aria-hidden="true"></span><button class="x" id="bx" aria-label="Close fact card">×</button><b id="bn2"></b><i id="bsci"></i><div class="org" id="borg"></div><div class="tags" id="bt"></div><ul class="fl" id="bf2"></ul><small id="bw"></small></div>
 <div class="dock">
@@ -97,7 +155,6 @@ button:focus-visible{outline:3px solid #f3b33d;outline-offset:2px}
 <button id="bs" aria-pressed="false">Sound off</button>
 <button id="bk">Shake</button>
 </div>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 <script type="module">
 // 3D layer (three.js): sky, clouds, stars, moon, terrain, forest, birds behind the hand-drawn garden;
 // pollen, fireflies and sun rays in front of it. If WebGL or the CDN is unavailable the 2D garden draws everything itself.
@@ -109,7 +166,7 @@ let RB,RF;
 try{
   const mk=alpha=>{const c=document.createElement('canvas');c.className='g3';c.setAttribute('aria-hidden','true');return new THREE.WebGLRenderer({canvas:c,antialias:true,alpha,powerPreference:'high-performance'})};
   RB=mk(false);RF=mk(true);
-}catch(e){console.warn('3D layer off:',e);return}
+}catch(e){console.warn('3D layer off:',e);window.HOUSE3D={failed:true};return}
 cv.before(RB.domElement);cv.after(RF.domElement);
 RF.setClearColor(0x000000,0);
 const S=new THREE.Scene(),SF=new THREE.Scene(),cam=new THREE.PerspectiveCamera();
@@ -296,8 +353,9 @@ const DOORS=[];let houseFront=false;
   for(const sx of[-1,1]){const pv=new THREE.Group();pv.position.set(sx*.7,F0,1.235);HM.add(pv);
     bx(.69,2.04,.09,black,-sx*.345,1.02,0,pv);for(const y of[.6,1.55])for(const zz of[.05,-.05])bx(.48,.76,.02,panel,-sx*.345,y,zz,pv);
     for(const zz of[.075,-.075])bx(.04,.14,.04,brass,-sx*.6,1.0,zz,pv);DOORS.push({pv,sx})}}
-new GLTFLoader().load(document.documentElement.dataset.house||'kerala-house.glb',g=>{const drop=[];g.scene.traverse(o=>{if(o.name==='body'||o.name.startsWith('door_'))drop.push(o);if(o.isMesh){o.frustumCulled=true}});for(const o of drop)o.parent.remove(o);
-  HOUSE.add(g.scene);HOUSE.visible=true;window.HOUSE3D.ready=true},undefined,e=>{console.warn('house model failed to load',e);window.HOUSE3D.failed=true});
+const houseFail=e=>{console.warn('house model failed to load',e);window.HOUSE3D.failed=true;loadGazebo()};
+LOADER.house.then(buf=>new GLTFLoader().parse(buf,'',g=>{const drop=[];g.scene.traverse(o=>{if(o.name==='body'||o.name.startsWith('door_'))drop.push(o);if(o.isMesh){o.frustumCulled=true}});for(const o of drop)o.parent.remove(o);
+  HOUSE.add(g.scene);HOUSE.visible=true;window.HOUSE3D.ready=true;LOADER.step(.92);loadGazebo()},houseFail)).catch(houseFail);
 window.HOUSE3D={ready:false,failed:false,door:0,front:false};
 function syncHouse(){const H=window.HOUSE3D,want=H.front?SF:S;if(HOUSE.parent!==want)want.add(HOUSE);
   const a=H.door*1.66;for(const d of DOORS)d.pv.rotation.y=d.sx<0?-a:a;
@@ -316,13 +374,13 @@ function syncHouse(){const H=window.HOUSE3D,want=H.front?SF:S;if(HOUSE.parent!==
 let RG=null,GZ=null;const SG3=new THREE.Scene(),hemi3=new THREE.HemisphereLight('#cfe6ff','#5a6a3a',1.1),sun3=new THREE.DirectionalLight('#fff1d6',2),FR=new THREE.Frustum(),PM=new THREE.Matrix4(),GSPH=new THREE.Sphere(V3(22,2.6,0),5.2);SG3.add(hemi3,sun3,sun3.target);SG3.fog=S.fog;
 window.GZ3={ready:false,vis:false,canvas:null};
 try{RG=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});RG.setClearColor(0x000000,0);window.GZ3.canvas=RG.domElement}catch(e){console.warn('gazebo layer off:',e);RG=null}
-if(RG)new GLTFLoader().load(document.documentElement.dataset.gazebo||'gazebo.glb',g=>{const o=g.scene;o.updateMatrixWorld(true);
+function loadGazebo(){if(RG&&!RG._asked){RG._asked=true;new GLTFLoader().load(document.documentElement.dataset.gazebo||'gazebo.glb',g=>{const o=g.scene;o.updateMatrixWorld(true);
   // the model is open on one side: take the railings off the opposite side and the two between, so it opens on four sides, and give each opening two steps
   const kill=[],bx=new THREE.Box3(),cc=new THREE.Vector3();let woodM=null;
   o.traverse(m=>{if(!m.isMesh)return;const mn=(m.material&&m.material.name)||'';if(mn==='Wood')woodM=m.material;if(mn.startsWith('Floor'))return;bx.setFromObject(m);bx.getCenter(cc);const r=Math.hypot(cc.x,cc.z),a=Math.round(Math.atan2(cc.z,cc.x)/(Math.PI/4));
     if(r>2.3&&cc.y>.6&&cc.y<1.65&&(a===0||a===4||a===-4||a===-2))kill.push(m)});for(const m of kill)m.parent.remove(m);
   for(let k=0;k<4;k++){const a=k*Math.PI/2;for(const[r0,r1,h]of[[3.04,3.4,.36],[3.4,3.76,.18]]){const st=new THREE.Mesh(new THREE.BoxGeometry(r1-r0,h,1.9),woodM||new THREE.MeshStandardMaterial({color:'#7a4a2a'}));st.position.set(Math.cos(a)*(r0+r1)/2,h/2,Math.sin(a)*(r0+r1)/2);st.rotation.y=-a;o.add(st)}}
-  const bb=new THREE.Box3().setFromObject(o);o.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);GZ=new THREE.Group();GZ.add(o);GZ.position.copy(V3(22,0,0));SG3.add(GZ);window.GZ3.ready=true},undefined,e=>console.warn('gazebo model failed to load',e));
+  const bb=new THREE.Box3().setFromObject(o);o.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);GZ=new THREE.Group();GZ.add(o);GZ.position.copy(V3(22,0,0));SG3.add(GZ);window.GZ3.ready=true},undefined,e=>console.warn('gazebo model failed to load',e))}}
 function syncGaz(W,H,pr){const Z=window.GZ3;if(!RG||!Z.ready)return;PM.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);FR.setFromProjectionMatrix(PM);Z.vis=FR.intersectsSphere(GSPH);if(!Z.vis)return;
   if(RG._w!==W||RG._h!==H||RG._p!==pr){RG._w=W;RG._h=H;RG._p=pr;RG.setPixelRatio(pr);RG.setSize(W,H,false)}
   hemi3.color.copy(hemi.color);hemi3.groundColor.copy(hemi.groundColor);hemi3.intensity=hemi.intensity;sun3.color.copy(sunL.color);sun3.intensity=sunL.intensity;sun3.position.copy(sunL.position);sun3.target.position.copy(sunL.target.position);sun3.target.updateMatrixWorld();
@@ -1833,8 +1891,8 @@ function focusPose(f,from){const s=f.sp,Hh=s.h*1.25*Math.max(...f.heads.map(h=>h
   return{x:f.X+ox-Math.sin(yaw)*d,z:f.Z+oz-Math.cos(yaw)*d,h:hc,ph,yaw,zm,px:bloomPx(120,300)}}
 function hideFact(){card.classList.remove('on','full');bub.classList.remove('on','full');document.body.classList.remove('fo');factF=null;liftT=0}
 function focusOn(f){hideFact();const A=getPose(),T=focusPose(f,A),dd=Math.hypot(A.x-T.x,A.z-T.z)+Math.abs(A.h-T.h)*.4;
-  FC={f,A,T,u:0,ph:'in',k0:FK,z0:ZM,zm:T.zm,dur:A.h>4?1.3:clamp(.7+dd*.09,.7,1.25),da:0};vel=[0,0]}
-function arrive(){const f=FC.f;if(f.st==='bud')bloom(f,true);else if(f.st==='open'||f.st==='opening'){f.bo=1;chime()}showFact(f.sp,f)}
+  FC={f,A,T,u:0,ph:'in',k0:FK,z0:ZM,zm:T.zm,dur:A.h>4?.85:clamp(.4+dd*.06,.42,.75),da:0};vel=[0,0]}
+function arrive(){FC.met=true;const f=FC.f;if(f.st==='bud')bloom(f,true);else if(f.st==='open'||f.st==='opening'){f.bo=1;chime()}showFact(f.sp,f)}
 function drawFocus(f){const R=f._rw*f.sc;if(!(R>0)){drawPlant(f,f.bx,f.gy,f.sc,1,0);return}
   let c=FC.pc,cb=FC.pb;if(!c||c.width!==cv.width||c.height!==cv.height){c=FC.pc=document.createElement('canvas');c.width=cv.width;c.height=cv.height;cb=FC.pb=document.createElement('canvas');cb.width=cv.width;cb.height=cv.height;FC.psig=''}
   // once the view has settled the bloom is a still photograph: paint it once, then reuse it until the flower itself changes
@@ -1855,8 +1913,8 @@ function frameFix(dt){if(FC.locked)return;const T=FC.T,f=FC.f,h0=f.hits[0];if(!h
 
   if(FC.ph==='hold'&&Math.abs(ey)<=5&&Math.abs(ex)<=5)FC.locked=true}
 function stepFocus(dt,base){FK=0;stepZoom();if(!FC)return;if(FC.ph==='hold'||(FC.ph==='in'&&FC.u>.5))frameFix(dt);FC.u=Math.min(1,FC.u+dt/FC.dur);
-  // zoom in: glide over, and let the lens zoom trail the move a little so the bloom swells into frame
-  if(FC.ph==='in'){const e=ss(FC.u),ez=ss(clamp((FC.u-.1)/.9,0,1));applyPose(lerpPose(FC.A,FC.T,e));FK=FC.k0+(1-FC.k0)*e;ZM=lz(FC.z0,FC.zm,ez);if(FC.u>=1){FC.ph='hold';arrive()}}
+  // zoom in: set off at full speed on the first frame after the tap and ease to a stop; the card opens during the last few percent of the move
+  if(FC.ph==='in'){const e=1-Math.pow(1-FC.u,3);applyPose(lerpPose(FC.A,FC.T,e));FK=FC.k0+(1-FC.k0)*e;ZM=lz(FC.z0,FC.zm,e);if(FC.u>=.7&&!FC.met)arrive();if(FC.u>=1)FC.ph='hold'}
   else if(FC.ph==='hold'){FC.hT=(FC.hT||0)+dt;fitZoom(dt*clamp(FC.hT/.5,.15,1)*.45);if(FC.hT>.6&&((FC.zok&&FC.cok)||FC.hT>3))FC.locked=true;applyPose(FC.T);FK=1;ZM=FC.zm}
   else{const w=FC.wait||0,v=clamp((FC.u*FC.dur-w)/(FC.dur-w),0,1),e=ss(v),ez=ss(clamp(v/.85,0,1));applyPose(lerpPose(FC.A,base,e));FK=FC.k0*(1-e);ZM=lz(FC.z0,1,ez);if(FC.u>=1){FC=null;ZM=1}}
   stepZoom()}
@@ -2342,7 +2400,7 @@ function drawItems(tb){const vis=[];tickDucks();updDucks();
   for(const o of vis){const[sx,sy,sc]=o._s,dep=o._c[1],fog=clamp(1-(dep-30)/16,0,1);
     if(o.sp){o.dep=dep;o._sq=gsq(o.X,o.Z);if(tb<1){const near=o.sp.big?2.6:1.0;let al=(1-tb)*fog*clamp((dep-near)/1.2,0,1);if(FK>0&&FC){if(o===FC.f)al+=((1-tb)-al)*FK;else if(dep<FC.f.dep-.05&&FC.f.hits.length){const th=FC.f.hits[0],ow=o.sp.big?sc*.9:Math.max(o.sp.r*.0052*sc*5,sc*.14);if(Math.abs(sx-th.x)<ow+th.R*1.2&&sy-o.sp.h*1.35*sc<th.y+th.R*1.2)al*=1-.92*FK}}const dd=Math.hypot(o.X-P.x,o.Z-P.z),push=dd<2.2?(1-dd/2.2)*.85*(o._c[0]>=0?1:-1)*(1-mt):0;if(al>.02&&o!==SKIPF)drawPlant(o,sx,sy,sc,al,push)}
       if(tb>0){tbNow=tb;x.globalAlpha=tb;topPlant(o,sx,sy,sc);x.globalAlpha=1}}
-    else if(o.k==='gazebo')x.drawImage(GZ3.canvas,0,0,W,H);
+    else if(o.k==='gazebo'){if(GZ3.t0===undefined)GZ3.t0=time;x.globalAlpha=clamp((time-GZ3.t0)/.9,0,1);x.drawImage(GZ3.canvas,0,0,W,H);x.globalAlpha=1}
     else if(o.k==='bridge')drawBridge(o.b);
     else if(o.k==='wall')drawWall(o);
     else if(o.k==='box')drawBox(o);
@@ -2397,7 +2455,7 @@ for(const el of[card,bub]){let sy=null,moved=false;el.addEventListener('pointerd
   const end=()=>{if(sy!==null&&!moved)expandFact();sy=null;el.style.transform=''};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',()=>{sy=null;el.style.transform=''})}
 let tailPts=null;
 function placeBubble(){if(!bub.classList.contains('on')){tailPts=null;return}if(isPhone()||isSide()){tailPts=null;bub.style.left='';bub.style.top='';return}const bw=bub.offsetWidth,bh=bub.offsetHeight,W0=innerWidth,H0=innerHeight,top0=isPhone()?84:110,bot0=H0-(isPhone()?84:92),pad=10;
-  const zf=FC&&factF&&FC.f===factF&&FC.ph==='hold'&&factF.hits.length,rp=FC&&factF&&FC.f===factF&&FC.ph==='hold'?restPoint(factF):null;const h=zf?{x:factF.hits[0].x,y:factF.hits[0].y,R:factF.hits[0].R}:rp?{x:rp[0],y:rp[1],R:factF.hits.length?factF.hits[0].R:24}:factF&&factF.hits.length?factF.hits.reduce((a,b)=>a.y<b.y?a:b):null;let L,T,tail=null;
+  const zf=FC&&factF&&FC.f===factF&&FC.ph!=='out'&&factF.hits.length,rp=FC&&factF&&FC.f===factF&&FC.ph!=='out'?restPoint(factF):null;const h=zf?{x:factF.hits[0].x,y:factF.hits[0].y,R:factF.hits[0].R}:rp?{x:rp[0],y:rp[1],R:factF.hits.length?factF.hits[0].R:24}:factF&&factF.hits.length?factF.hits.reduce((a,b)=>a.y<b.y?a:b):null;let L,T,tail=null;
   const fits=(l,t)=>l>=pad&&l+bw<=W0-pad&&t>=top0+20&&t+bh<=bot0;
   if(h){const r=zf?Math.min(h.R*.72,150):Math.min(h.R,40)*.7,cands=[...(zf?[[h.x-bw/2,h.y-r-bh-12],[h.x-bw*.3,h.y-r-bh-12],[h.x-bw*.7,h.y-r-bh-12]]:[]),[h.x+r+16,h.y-bh-6],[h.x-r-16-bw,h.y-bh-6],[h.x+r+20,h.y-bh/2],[h.x-r-20-bw,h.y-bh/2],[h.x-bw/2,h.y-r-bh-26]];
     for(const[l,t]of cands)if(fits(l,t)){L=l;T=t;break}}
@@ -2469,15 +2527,16 @@ const inWalk=(X,Z)=>WALKR.some(R=>X>=R[0]&&X<=R[1]&&Z>=R[2]&&Z<=R[3]);
 // Without the 3D layer (no WebGL, or the house can't load) it falls back to a fade-in glide onto the west walk.
 const INTRO={on:true,t:0,mode:null,x0:-21.4,x1:-18.5,hx0:HX0-1.6,hx1:HX0+2.72,wait:0};P.x=INTRO.x0;
 function runIntro(dt){const H=window.HOUSE3D;
-  if(!INTRO.mode){INTRO.wait+=dt;if(H&&H.ready&&window.G3&&G3.ready)INTRO.mode='house';else if(INTRO.wait>6||(H&&H.failed))INTRO.mode='glide';else{P.x=INTRO.hx0;P.z=0;P.yaw=Math.PI/2;P.h=houseFloor(P.x,0)+1.15;return}}
-  INTRO.t+=dt;const t=INTRO.t;if(t>.15)$('fade').style.opacity=0;P.z=0;P.yaw=Math.PI/2;P.vx=P.vz=0;
+  if(!INTRO.mode){INTRO.wait+=dt;if(H&&H.ready&&window.G3&&G3.ready)INTRO.mode='house';else if(performance.now()-LOADER.last>8000||(H&&H.failed))INTRO.mode='glide';else{P.x=INTRO.hx0;P.z=0;P.yaw=Math.PI/2;P.h=houseFloor(P.x,0)+1.15;return}}
+  INTRO.t+=dt;const t=INTRO.t;LOADER.step(1);if(t>.1)LOADER.open();P.z=0;P.yaw=Math.PI/2;P.vx=P.vz=0;
   if(INTRO.mode==='house'){H.door=ease(clamp((t-.7)/1.1,0,1));const g=ease(clamp((t-1.5)/2.4,0,1));P.x=INTRO.hx0+(INTRO.hx1-INTRO.hx0)*g;P.h=houseFloor(P.x,0)+1.15;if(t<4.1)return}
   else{const g=ease(clamp((t-.5)/2.2,0,1));P.x=INTRO.x0+(INTRO.x1-INTRO.x0)*g;if(t<2.8)return}
   INTRO.on=false;hint.style.opacity=1;setTimeout(()=>{hint.style.opacity=0},6000)}
 // near a plant: a name pill fades in; E (or a tap) eases in for a closer look
+const TOUCH=matchMedia('(pointer:coarse)').matches;if(TOUCH)$('hint').textContent='Drag to walk · Hold ⟲ ⟳ to turn · Tap a plant for its facts';
 let nearF=null;const nearEl=$('near');
 function nearPlant(){let best=null;if(mode===0&&!FC&&!INTRO.on&&mt<.02){let bd=2.4;for(const f of plants){const dx=f.X-P.x,dz=f.Z-P.z,d=Math.hypot(dx,dz);if(d<bd&&dx*C.fx+dz*C.fz>.2*d&&f.st!=='bare'){bd=d;best=f}}}
-  if(best!==nearF){nearF=best;if(best)nearEl.textContent=`${best.sp.n} · Press E or tap to look closer`;nearEl.classList.toggle('on',!!best)}}
+  if(best!==nearF){nearF=best;if(best)nearEl.textContent=`${best.sp.n} · ${TOUCH?'Tap':'Press E or tap'} to look closer`;nearEl.classList.toggle('on',!!best)}}
 addEventListener('keydown',e=>{if(e.key.toLowerCase()==='e'&&nearF&&!FC&&!e.repeat){hint.style.opacity=0;focusOn(nearF)}});
 // ---------- input
 const hint=$('hint');
@@ -2493,7 +2552,7 @@ function rotate(da){if(mode===1){const tl=B.h/Math.tan(1.28),lx=B.x+Math.sin(P.y
 function zoomBird(f){const tl0=B.h/Math.tan(1.28),lx=B.x+C.fx*tl0,lz=B.z+C.fz*tl0;B.h=clamp(B.h*f,8,90);const tl=B.h/Math.tan(1.28);B.x=lx-C.fx*tl;B.z=lz-C.fz*tl}
 function setMode(m){if(m===1){const tl=58/Math.tan(1.28);B.h=58;B.x=4-Math.sin(P.yaw)*tl;B.z=-Math.cos(P.yaw)*tl}mode=m;$('bm').setAttribute('aria-pressed',m===1);$('bm').textContent=m?'Walk':'Bird\'s-eye';closeFact()}
 function hit(px,py){let best=null,bd=1e9;for(const f of plants)for(const h of f.hits)if(Math.hypot(px-h.x,py-h.y)<h.R&&f.dep<bd){bd=f.dep;best=f}return best}
-function tap(px,py){if(FC&&FC.ph!=='hold'){if(FC.ph==='in'){const g=hit(px,py);if(!g)closeFact();else if(g!==FC.f)focusOn(g)}return}if(!FC&&mt>.02&&mt<.98)return;
+function tap(px,py){if(FC&&FC.ph!=='hold'){if(FC.ph==='in'){const g=hit(px,py);if(!g)closeFact();else if(g!==FC.f)focusOn(g)}else{const g=hit(px,py);if(g)focusOn(g)}return}if(!FC&&mt>.02&&mt<.98)return;
   if(mode===0&&!FC){const d=hitDuck(px,py);if(d){hint.style.opacity=0;startle(d);return}}
   const f=hit(px,py);hint.style.opacity=0;
   if(!f){if(FC){closeFact();return}if(mode===1){const g=groundAt(px,py);if(g){P.x=g[0];P.z=g[1];P.vx=P.vz=0;unstick();constrain();setMode(0)}return}closeFact();return}
@@ -2538,7 +2597,7 @@ function where(){if(mode===1)return['Bird\'s-eye view','Botany Quest Garden','Dr
   return['The garden','Garden lawn','The paved path runs from the house to the gazebo.']}
 function size(){const dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;x.setTransform(dpr,0,0,dpr,0,0);FB=Math.min(W*1.1,H*.95);F=FB*ZM;CY=H*.5-LIFT}
 let G3ON=false,prev=performance.now(),lastLbl='';
-function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;time+=dt;if(INTRO.on)runIntro(dt);if(RSPR.length<36)stepRocks();FMS+=(Math.min(80,dt*1000)-FMS)*.03;QT+=dt;if(QT>4&&!(FC&&FC.ph==='hold')){const up=QLV<2&&FMS>(QLV?42:32),dn=QLV>0&&FMS<(QLV>1?28:20);if(up||dn){QLV+=up?1:-1;QT=0}}LODS+=((innerWidth<700?44:36)+[0,14,30][QLV]-LODS)*.05;
+function frame(now){const rdt=Math.min(.25,(now-prev)/1000),dt=Math.min(.05,rdt);prev=now;time+=dt;if(INTRO.on){runIntro(dt);if(!INTRO.mode){if(RSPR.length<36)stepRocks();requestAnimationFrame(frame);return}}if(RSPR.length<36)stepRocks();FMS+=(Math.min(80,dt*1000)-FMS)*.03;QT+=dt;if(QT>4&&!(FC&&FC.ph==='hold')){const up=QLV<2&&FMS>(QLV?42:32),dn=QLV>0&&FMS<(QLV>1?28:20);if(up||dn){QLV+=up?1:-1;QT=0}}LODS+=((innerWidth<700?44:36)+[0,14,30][QLV]-LODS)*.05;
   wind=Math.sin(time*.21)*.45+Math.sin(time*.53+1)*.25+Math.sin(time*.087+2)*.3+gust;gust*=Math.pow(.3,dt);if(Math.random()<dt*.05)gust+=rnd(.3,.7)*(Math.random()<.5?-1:1);
   if(soundOn&&au){const lv=Math.pow(Math.min(1,Math.abs(wind)/1.4),2),t=AC.currentTime;au.g.gain.setTargetAtTime(.006+.07*lv,t,.9);au.lp.frequency.setTargetAtTime(220+lv*600,t,.9);au.g2.gain.setTargetAtTime(.0012+.01*lv*lv,t,.6)}
   mt=clamp(mt+(mode?1:-1)*dt/1.4,0,1);
@@ -2548,7 +2607,7 @@ function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;time+=dt;if(
   let tr=turn;if(keys.has('arrowleft'))tr=-1;if(keys.has('arrowright'))tr=1;if(FC||INTRO.on)tr=0;P.tr+=(tr*1.4-P.tr)*(1-Math.exp(-dt*8));if(Math.abs(P.tr)>.002&&!FC&&(mt<.02||mt>.98))rotate(P.tr*dt);
   LIFT+=(liftT-LIFT)*Math.min(1,dt*5);CY=H*.5-LIFT;if(FSTYLE==='bubble'&&bub.classList.contains('on')){if(factF&&!factF.hits.length)closeFact();else placeBubble()}
   if(FC&&FC.ph==='hold'&&(turn||['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d'].some(k=>keys.has(k))))closeFact();
-  setCam();stepFocus(dt,getPose());if(window.HOUSE3D){HOUSE3D.front=mode===0&&mt<.02&&C.x<-21.1;HOUSE3D.inside=HOUSE3D.front&&hm(C.x)<1.3}
+  setCam();stepFocus(rdt,getPose());if(window.HOUSE3D){HOUSE3D.front=mode===0&&mt<.02&&C.x<-21.1;HOUSE3D.inside=HOUSE3D.front&&hm(C.x)<1.3}
   const ms=mt*mt*(3-2*mt),tb=clamp((C.ph-.8)/.4,0,1);
   nf=clamp(1-rectD(BEDS3[6],P.x,P.z)/3.5,0,1)*(1-ms);
   const dof=FC&&FC.locked&&FC.ph==='hold'&&tb<.5;if(FC)FC.da=clamp((FC.da||0)+(dof?dt/.45:-dt/.26),0,1);const da=FC?FC.da:0,bgOnly=dof&&FC.bg&&da>=1;G3ON=!!(window.G3&&G3.ready);if(G3ON){x.clearRect(0,0,W,H);try{G3.sync({C,F,CY,W,H,nf,ms,wind,time,dof,q:QLV,beds:BEDS3})}catch(e){console.warn(e);G3.ready=false;G3ON=false}}for(const f of plants)upd(f,dt);if(bgOnly)FC.f.hits.length=0;else for(const f of plants)f.hits.length=0;
@@ -2565,11 +2624,11 @@ function frame(now){const dt=Math.min(.05,(now-prev)/1000);prev=now;time+=dt;if(
     const yp=proj(P.x,0,P.z);if(yp){x.fillStyle='#fff';x.strokeStyle='#c8406a';x.lineWidth=3;x.beginPath();x.arc(yp[0],yp[1],7,0,TAU);x.fill();x.stroke()}x.globalAlpha=1}
   nearPlant();const w=where(),lbl=w.join('|');if(lbl!==lastLbl){const tp=document.querySelector('.top'),first=!lastLbl;lastLbl=lbl;tp.classList.add('swap');$('sec').textContent=w[0];$('bn').textContent=w[1];$('bb').textContent=w[2];if(!first){void tp.offsetWidth}tp.classList.remove('swap')}
   requestAnimationFrame(frame)}
-window.__dbg={P,B,focus(n){const f=plants.find(p=>p.sp.n===n);if(!f)return"none";const b=BEDS3[f.si],s=b.s||1;P.x=f.X;P.z=f.Z-s*1.5;P.yaw=s>0?0:Math.PI;setCam();focusOn(f);return f.sp.n},skip(){INTRO.on=false;$("fade").style.opacity=0;if(window.HOUSE3D)HOUSE3D.door=1},get plants(){return plants},get items(){return items},get BEDS3(){return BEDS3},setMode,constrain,where,get nf(){return nf},gt:(a,b)=>gt(a,b)};
+window.__dbg={P,B,focus(n){const f=plants.find(p=>p.sp.n===n);if(!f)return"none";const b=BEDS3[f.si],s=b.s||1;P.x=f.X;P.z=f.Z-s*1.5;P.yaw=s>0?0:Math.PI;setCam();focusOn(f);return f.sp.n},skip(){INTRO.on=false;LOADER.open();if(window.HOUSE3D)HOUSE3D.door=1},get plants(){return plants},get items(){return items},get BEDS3(){return BEDS3},setMode,constrain,where,get nf(){return nf},gt:(a,b)=>gt(a,b)};
 size();gen();addEventListener('resize',size);requestAnimationFrame(frame);
 
 {let seen=false;try{seen=localStorage.getItem('bq-shake-hint')==='1';localStorage.setItem('bq-shake-hint','1')}catch(_){}
-  if(!seen){const touch=matchMedia('(pointer:coarse)').matches;setTimeout(()=>{if(FC||factF)return;hint.textContent=touch?'Shake your phone to scatter petals':'Press Shake to scatter petals';hint.style.opacity=1;setTimeout(()=>{hint.style.opacity=0},5000)},13000)}}
+  if(!seen){const touch=matchMedia('(pointer:coarse)').matches;const say=()=>{if(INTRO.on){setTimeout(say,7000);return}if(FC||factF)return;hint.textContent=touch?'Shake your phone to scatter petals':'Press Shake to scatter petals';hint.style.opacity=1;setTimeout(()=>{hint.style.opacity=0},5000)};setTimeout(say,13000)}}
 }
 </script>
 </body></html>
